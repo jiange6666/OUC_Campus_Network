@@ -56,12 +56,13 @@ QQ 群：**958422022**，欢迎加入交流
 
    （2）目前发现望海苑宿舍的ap设备似乎是百兆网口，故纯用网线无法超过100Mbps
 - 2026.10.27 截止目前，Openwrt带宽聚合西海岸校区的听海苑5号楼，7号楼实测可用，听海苑其余楼宇仍有待测试
-- 2026.10.28 更新了【中国海洋大学校园网登录工具.exe】，更新了界面，大幅提升使用体验
-  <img width="974" height="574" alt="b6623cef234cbae7519476fb0df37589" src="https://github.com/user-attachments/assets/a4328f16-f41b-48a8-b666-eefe2bbfb461" />
+- 2026.10.28 更新了【中国海洋大学校园网登录工具v3.0】，更新了界面，大幅提升使用体验
 - 2026.11.27 更新了Openwrt路由器中的【多WAN带宽监控(Netwatch)】插件，可监控多个WAN口的带宽，包括下行RX和上行TX，以及累计流量。安装及使用说明见【NetWatch-README.md】
   <img width="1515" height="1215" alt="707164798584edbfebaf00033a57b9fb" src="https://github.com/user-attachments/assets/2c6595ab-585e-48d5-bd60-3376e2eeab71" />
 - 2026.11.28 据说西海岸听海苑有人用了这方法，**买了20个端口，聚合能跑到600-800Mbps**
 - 2026.11.30 更新了【中国海洋大学校园网登录工具V4.0】，更新了界面，大幅提升使用体验，新增了校区切换
+  <img width="2024" height="1211" alt="1e9eff11d34ab552dc6d33a78a14d2ed" src="https://github.com/user-attachments/assets/9db62c08-ecc3-4a88-9fb6-916058377977" />
+
 
 
 ## <font color="red">**windows直连带宽聚合教程**请移步【windows直连带宽聚合教程.md】观看</font>
