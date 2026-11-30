@@ -8,7 +8,7 @@
 ## 更新了exe登录工具，添加了一个带宽聚合标签页，使用方法如下：
 1. 先将网线插入各个网口，用WiFi的话也将校园网wifi连接上，但是都不要登录，弹登录网页也不要去登
 以一个wifi和一个网口为例，为大家演示
-<img width="1094" height="690" alt="微信图片_20250921145739_660_3" src="https://github.com/user-attachments/assets/237daf86-a150-4d3b-ac20-030868f05a98" />
+<img width="2024" height="1211" alt="image" src="https://github.com/user-attachments/assets/abaa7a95-19cf-4973-aec5-fbf5648c7043" />
 2. 打开【登录工具】，点击上面的【带宽叠加】标签页，先点击【刷新适配器】，然后输入校园网账号密码，再点击【登录网口】，等待登录完成（中间会卡几秒，等待登录完成即可），这个时候，任务管理器会里你会看到你的网卡：一个网口和 一个wifi，如图所示：
 <img width="1091" height="1004" alt="微信图片_20250921150127_664_3" src="https://github.com/user-attachments/assets/8174e4aa-ed7f-4fd9-beef-9fe2f58bd836" />
 3. 然后点击【带宽叠加】等运行完成之后，你的任务管理器中就会只剩下一个新建立的叠加网口，名字为Muti_WAN，如图：
