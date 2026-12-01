@@ -62,6 +62,7 @@ QQ 群：**958422022**，欢迎加入交流
 - 2026.11.28 据说西海岸听海苑有人用了这方法，**买了20个端口，聚合能跑到600-800Mbps**
 - 2026.11.30 更新了【中国海洋大学校园网登录工具V4.0】，更新了界面，大幅提升使用体验，新增了校区切换
   <img width="2024" height="1211" alt="1e9eff11d34ab552dc6d33a78a14d2ed" src="https://github.com/user-attachments/assets/9db62c08-ecc3-4a88-9fb6-916058377977" />
+- 2026.12.1 **重磅更新**！整合了Openwrt路由器中的登录方式，制作了登录插件 **【OUC-NetLogin】**，如下图，安装及使用方法在本文下面，老版无界面脚本登录仍然保留，老版教程请移步【原始版无界面脚本\使用说明.md】中观看
 
 
 
@@ -86,83 +87,99 @@ QQ 群：**958422022**，欢迎加入交流
    3. openwrt系统的路由器：配置好WAN口和负载均衡（网上有教程，有点技术门槛，可自己学习一下），然后输入账号密码，输入和账号密码对应的路由器每个WAN口的IP和MAC，如下图（IP是斜杠之前的，斜杠后面的数字是端口号，**MAC建议用全小写并且去掉冒号**）
       <img width="974" height="309" alt="820f6b35c7046747e80df54e43c15b77" src="https://github.com/user-attachments/assets/4931c55f-4e69-41a2-b8e4-531a276cfae4" />
    4. 有些地方（如西海岸校区的**听海苑**）可能会登不上去，就有可能是**ssl证书**的问题，则可**勾选跳过ssl**再登录
+### 二、校园网多WAN聚合自动登录插件(OUC-NetLogin)教程
 
+1. 多wan聚合自动登录插件需配合**openwrt系统**的路由器使用，且路由器安装了**mwan3多wan聚合软件包**，并且配置**负载均衡**（自己上网查教程学习）
+2. 用使用 【WinSCP（SCP 协议）】或 【MobaXterm（SSH连接）】等工具连接路由器，将 `install-OUC-NetLogin.sh` 上传到 `/root` 目录
 
-      
+   > 上传时请使用**二进制传输模式**，避免脚本被转换编码后无法执行
+   >
+3. SSH 登录路由器，执行以下命令安装：
 
-##
-### 二、校园网多wan聚合自动登录脚本教程
-1. 多wan聚合自动登录脚本需配合**openwrt系统**的路由器使用，且路由器安装了**mwan3多wan聚合软件包**，并且配置**负载均衡**（自己上网查教程学习）
-2. 用winscp，用ssh（scp）连接路由器，将autologin_multi_user.sh上传至root文件夹中
-   <img width="425" height="210" alt="image" src="https://github.com/user-attachments/assets/d156cc0c-6201-4cee-b22d-49fe59cb141d" />
-3. 在winscp中打开已经上传好的autologin_multi_user.sh，打开的时候有报错**不用管他**
-   <img width="845" height="230" alt="image" src="https://github.com/user-attachments/assets/c33511f6-7e43-4272-9bdc-3ec58b845602" />
-
-   然后更改里面的路由器接口名，校园网账号和密码
-   <img width="750" height="204" alt="image" src="https://github.com/user-attachments/assets/a3195ff9-670b-4b1f-87f8-80c0dbcae7b2" />
-   <img width="625" height="340" alt="image" src="https://github.com/user-attachments/assets/c9d947f2-b071-440b-9ce8-00586325df9b" />
-
-   如果遇到下图这种类似跟ssl有关的报错（**没有这个错误的不用改**）：
-   <img width="813" height="141" alt="c7a96631ce66d1f09983f75e1199c6d2" src="https://github.com/user-attachments/assets/d6f7b07d-8c1c-4475-a206-6d6da056bb35" />
-
-   则在脚本的**curl后面添加-k来忽略ssl问题**，如下图所示，改完后别忘了**保存**
-   <img width="534" height="155" alt="c8cc3b3deaa5f7cdc3feeac425070632" src="https://github.com/user-attachments/assets/b4ab68ef-70a0-45e0-b86f-03ec3f664d49" />
-   
-4. **有些地方或有些路由器**，需要**调整登录参数**才能登上去，**修改方式**如下：
-   <img width="1334" height="560" alt="7e325543a20315d74d985a751a84870b" src="https://github.com/user-attachments/assets/d3540789-6eea-4d57-bbbe-18115f69962a" />
-
-5. 添加开机启动脚本
-   在**系统-启动项-本地启动脚本**中，添加如下代码并保存：
    ```bash
-
-   (sleep 30 && for i in {1..10}; do echo "执行第 $i 次 autologin_multi_user.sh" && echo "执行第 $i 次 autologin_multi_user.sh" | logger -t "AUTOLOGIN"; bash /root/autologin_multi_user.sh 2>&1 | tee /dev/tty | logger -t "AUTOLOGIN"; sleep 5; done) &
-   # 多次执行autologin_multi_user.sh脚本，输出同时显示在bash并写入系统日志，整体在后台执行，不影响开机主进程
-
-   (sleep 50 && mwan3 restart) &  # 启动后台进程，开机延迟50秒后重启mwan3服务（这行代码是应对一些特定的op系统负载均衡的的bug，没必要可以不加）
-
-   exit 0
-   ```
-   #### 注：
-   **为什么我不用sh而是bash呢：**因为sh是bash的子集，所以用sh也可以，但是bash可以执行更多的命令，所以建议用bash，有一个**主要原因**就是，**sh不支持网口名字中有点号的，而bash支持**，所以如果网口名字中有点号的话，需要用bash。**有小部分openwrt固件为了空间而没有bash（一般是闪存比较小的路由器会有这种固件）**，请大家合理选用固件
-
-6. 添加计划任务脚本（可不添加）
-   本人建议可以给路由器设置一个定时重启，这样就可以每天路由器都会重启一次，然后自动登录
-   在**系统-启动项-计划任务**中，添加如下代码并保存：
-   ```bash
-   10 5 * * * sleep 30 && touch /etc/banner && reboot
-   # 每天5点10分，等待30秒后，自动重启
-   # 这只是例子，大家尽量别用一样的时间，以防同时有很多登录校园网的请求，时间自己设置个方便的就行
+   bash /root/install-OUC-NetLogin.sh
    ```
 
-   如果不想总重启路由器的话，也可以设置**每隔一段时间执行一次登录脚本**
-   ```bash
-   */120 * * * * bash /root/autologin_multi_user.sh
-   # 每隔120分钟执行一次登录脚本
-   # 这只是例子，大家可以根据自己的需要设置时间间隔，尽量不要太频繁
-   ```
-   
-   （1）**添加计划任务日志**（可不添加）：记录**自动登录的日志**，可以在**计划任务的命令后面**添加如下代码，并且设置一个**每次开机就清空重新记录的功能**：
-   ```bash
-   #计划任务的命令后面添加如下代码
-   */120 * * * * echo "【脚本执行时间】$(date +'%Y-%m-%d %H:%M:%S')" >> /root/autologin_multi_user.log && bash /root/autologin_multi_user.sh >> /root/autologin_multi_user.log 2>&1
-   #每隔120分钟执行一次登录脚本，并将日志输出到/root/autologin_multi_user.log文件中
-   ```
-   ```bash
-   #在开机启动脚本的exit 0 上面加一行
-   > /root/autologin.log
-   #重启自动清空登录日志
-   ```
-   
+   > 推荐使用 `bash` 执行；若固件未安装 bash，将命令中的 `bash` 换成 `sh` 即可，两者均可正常安装。
+   > 看到 `[OK] 安装完成` 即表示安装成功。
+   > 如果路由器没有安装 curl，脚本会自动识别包管理器并尝试安装；也可手动执行对应命令：
+   >
+   > - **opkg**（大部分现有固件，如 24.10 及更早版本）：`opkg update && opkg install curl`
+   > - **apk**（较新固件，如 25 版本或SNAPSHOT 及后续改用 apk 的版本）：`apk update && apk add curl`
+   >
+4. 打开 LuCI 后台，进入 **网络 → OUC-NetLogin**
+5. 在**基本设置**页完成配置：
 
-7. 断网自动重连脚本（太过暴力暂时不放了）
-8. 设置好了之后，路由器只要一开机就会自动登录了，多wan聚合成功效果如下（图中为双WAN聚合）：
-   <img width="717" height="282" alt="image" src="https://github.com/user-attachments/assets/3e7345dd-9024-4c2a-b674-fca13ada17ba" />
+   **（1）全局配置**
+
+   | 选项              | 说明                                                                         |
+   | ----------------- | ---------------------------------------------------------------------------- |
+   | 启用插件          | **总开关**。不勾选时，自动登录、手动登录等全部功能都不可用             |
+   | 开机启动延时      | 系统启动后等待网络接口就绪的时间（秒），建议 30 秒以上                       |
+   | 跳过 SSL 证书验证 | 对应 curl 的 `-k` 参数。默认不勾选，遇到证书报错（如听海苑等区域）时再勾选 |
+
+   **（2）账号列表**
+
+   点击左下角**添加**按钮，每一个账号对应一个接口：
+
+   | 字段            | 说明                                                                                              |
+   | --------------- | ------------------------------------------------------------------------------------------------- |
+   | 启用            | 是否使用这个账号登录                                                                              |
+   | 绑定接口        | 只显示 **网络 - 接口** 中已创建的接口（如 `wan`、`wan2`），括号内为对应的网口           |
+   | 学号/账号       | 校园网账号                                                                                        |
+   | 密码            | 校园网密码                                                                                        |
+   | 绑定模式        | `接口 IP + 接口 MAC（推荐）`；`接口 IP，MAC 留空`；`接口 IP，MAC 填 0`；`自定义 IP / MAC` |
+   | 自定义 IP / MAC | 仅当绑定模式选择「自定义 IP / MAC」时出现，一般无需填写                                           |
+
+
+   > 多 WAN 聚合时，**每个接口填写各自的账号和密码**
+   >
+
+   填写完成后点击**保存并应用**，插件会自动重启守护进程使配置生效。
+   一般设置到这里，路由器一开机就会自动登录了。
+6. **自动登录与掉线检测**页（可选）：
+
+   | 选项                                  | 说明                                                                                                     |
+   | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+   | 自动登录                              | 总开关。勾选后开机自动登录与定时登录才会执行；不勾选时仅可手动「立即登录」                               |
+   | 开机登录尝试次数                      | 开机后连续尝试登录的次数，全部失败才停止，默认 10 次                                                     |
+   | 每次尝试间隔（秒）                    | 两次尝试之间的等待时间，默认 5 秒                                                                        |
+   | 启用定时登录 / 定时登录间隔（分钟）   | 按固定间隔重新执行一轮登录，例如 120 表示每 2 小时一次                                                   |
+   | 开机重启 mwan3 服务 / 重启延时        | 部分固件开机时 mwan3 时序有问题，勾选后延迟（默认 50 秒）重启一次 mwan3，可恢复正常负载均衡              |
+   | 定时重启路由器                        | 勾选后默认**每天 05:10** 重启，重启后会自动重新登录                                                |
+   | 重启周期 / 星期 / 每月几号 / 重启时间 | 重启周期可选**每天、每周、每月**；选每周时显示星期，选每月时显示每月几号（1-28）；时间为 24 小时制 |
+
+
+   > **掉线检测**暂未开放使用；**登录参数**（认证服务器地址、jsVersion、terminal_type、login_method、lang）需与认证服务器匹配，已设为只读，保持默认即可
+   >
+7. **登录日志**页：显示服务运行状态与最近一次登录结果，可**刷新**、**清空日志**
+
+   - 日志保存在 `/var/log/ouc_autologin.log`，路由器重启后自动清空
+   - 同时写入系统日志，可用 `logread -e ouc-autologin` 查看
+   - 手动登录按钮在**基本设置**页顶部，点击后执行一轮登录，结果可在本页查看
+   - 插件未启用时，本页会提示全部功能已停用，日志也已在停用时清空
+8. 确认开机自启：进入 **系统 → 启动项**，列表中的 **ouc-net-autologin** 应处于已启用状态
+
+   > 插件页的「启用插件」与启动项里的 `ouc-net-autologin` 是两个开关：前者控制登录逻辑是否执行，后者控制服务是否随开机自启，正常使用需要两者都开启
+   >
+9. 卸载插件：
+
+   ```bash
+   bash /root/install-OUC-NetLogin.sh uninstall
+   ```
+
+   卸载只删除程序、服务与网页，配置文件 `/etc/config/ouc_autologin` 与日志会保留；如需彻底删除：
+
+   ```bash
+   rm -f /etc/config/ouc_autologin /var/log/ouc_autologin.log
+   ```
+
+#### 注意事项
+
+- **必须关闭「网络 - DHCP/DNS - 重绑定保护」**，否则无法连接校园网
+- 如果之前按老教程上传过 `autologin_multi_user.sh`，请删除 **系统-启动项-本地启动脚本** 或 **系统-计划任务** 中调用它的命令，避免与本插件重复登录
+- 需要自行配置好 **mwan3 负载均衡**，本插件只负责各接口的校园网认证登录
+- 多wan聚合成功效果如下（图中为双WAN聚合）：
+<img width="717" height="282" alt="image" src="https://github.com/user-attachments/assets/3e7345dd-9024-4c2a-b674-fca13ada17ba" />
    <img width="1090" height="520" alt="image" src="https://github.com/user-attachments/assets/178790f3-06fe-4826-a590-48b7ed26142a" />
    <img width="1141" height="665" alt="image" src="https://github.com/user-attachments/assets/cfbef341-0af1-4630-a4bf-fb6444572099" />
-
-
-
-
-
-
-   

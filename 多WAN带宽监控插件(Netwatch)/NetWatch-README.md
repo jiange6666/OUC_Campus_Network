@@ -11,8 +11,8 @@ NetWatch 是一款轻量级多 WAN 网络带宽监控工具，采用独立 CGI
 
 ## 二、文件与安装环境
 
-- `install-Netwatch.sh`：一键安装及覆盖升级脚本。
-- `uninstall-Netwatch.sh`：一键卸载脚本。
+- `install-Netwatch.sh`：一键安装及覆盖升级脚本；执行
+  `sh install-Netwatch.sh uninstall` 即为一键卸载。
 - OpenWrt / iStoreOS，已安装 LuCI、uhttpd，支持传统 Lua LuCI
   控制器，并具备 UCI、UBUS、awk 和 jshn.sh 等基础组件。
 - 已开启 SSH 服务，并拥有 root 管理权限。
@@ -20,21 +20,19 @@ NetWatch 是一款轻量级多 WAN 网络带宽监控工具，采用独立 CGI
 ## 三、安装教程
 
 **1. 上传脚本**：使用 【WinSCP】或 【MobaXterm】等工具，将
-`install-Netwatch.sh` 上传至路由器 `/tmp/`
+`install-Netwatch.sh` 上传至路由器 `/root`
 目录。建议采用二进制传输模式。
 
 **2. 连接 SSH**：将示例 IP 替换为路由器实际管理地址。
 
-``` sh
+```sh
 ssh root@192.168.1.1
 ```
 
 **3. 执行安装命令**：
 
-``` sh
-cd /tmp
-chmod +x install-Netwatch.sh
-sh install-Netwatch.sh
+```sh
+bash /root/install-Netwatch.sh
 ```
 
 脚本自动清理旧文件、生成 CGI 网页和数据接口、转换中文编码、创建 LuCI
@@ -64,25 +62,23 @@ RX + TX，同一设备只统计一次。
 
 ## 六、版本升级
 
-已安装旧版时，无需提前卸载。上传新版安装脚本至 `/tmp/`，执行：
+已安装旧版时，无需提前卸载。上传新版安装脚本至 `/root`，执行：
 
-``` sh
-cd /tmp
-sh install-Netwatch.sh
+```sh
+
+bash /root/install-Netwatch.sh
 ```
 
 升级完成后按 Ctrl + F5 强制刷新页面。
 
 ## 七、卸载教程
 
-**1. 上传脚本**：将 `uninstall-Netwatch.sh` 上传至路由器 `/tmp/` 目录。
+**1. 上传脚本**：将 `install-Netwatch.sh` 上传至路由器 `/root` 目录。
 
 **2. 执行卸载命令**：通过 SSH 登录后执行：
 
-``` sh
-cd /tmp
-chmod +x uninstall-Netwatch.sh
-sh uninstall-Netwatch.sh
+```sh
+bash /root/install-Netwatch.sh uninstall
 ```
 
 脚本自动删除 CGI 网页、数据接口、LuCI
