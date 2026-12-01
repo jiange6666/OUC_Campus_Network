@@ -167,6 +167,9 @@ cat > /usr/sbin/ouc-autologin <<'RUNTIME_EOF'
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
+# 关闭路径通配：账号分节名形如 @account[0]，其中的 [] 会被当成通配符
+set -f
+
 LOG_FILE=/var/log/ouc_autologin.log
 RUN_DIR=/var/run/ouc_autologin
 STATE_FILE=$RUN_DIR/state
@@ -187,6 +190,19 @@ cfgv() {
 	_v="$(cfg "$1")"
 	[ -n "$_v" ] || _v="$2"
 	printf '%s' "$_v"
+}
+
+# 读取账号分节中的 option
+# LuCI 保存的账号是匿名分节（uci show 显示为 @account[0]），
+# 正确路径是 ouc_autologin.@account[0].xxx，不能写成 ouc_autologin.account.@account[0].xxx
+acfg() {
+	uci -q get "ouc_autologin.$1.$2" 2>/dev/null
+}
+
+acfgv() {
+	_av="$(acfg "$1" "$2")"
+	[ -n "$_av" ] || _av="$3"
+	printf '%s' "$_av"
 }
 
 trim_log() {
@@ -226,12 +242,12 @@ get_mac() {
 login_account() {
 	_sid="$1"
 
-	[ "$(cfg "account.$_sid.enabled")" = "0" ] && return 3
+	[ "$(acfg "$_sid" enabled)" = "0" ] && return 3
 
-	_user="$(cfg "account.$_sid.username")"
-	_pass="$(cfg "account.$_sid.password")"
-	_iface="$(cfg "account.$_sid.interface")"
-	_mode="$(cfgv "account.$_sid.bind_mode" iface)"
+	_user="$(acfg "$_sid" username)"
+	_pass="$(acfg "$_sid" password)"
+	_iface="$(acfg "$_sid" interface)"
+	_mode="$(acfgv "$_sid" bind_mode iface)"
 
 	if [ -z "$_user" ]; then
 		log "[失败] 账号配置缺少学号/账号（$_sid）"
@@ -244,8 +260,8 @@ login_account() {
 
 	case "$_mode" in
 	custom)
-		_ip="$(cfg "account.$_sid.custom_ip")"
-		_mac="$(cfg "account.$_sid.custom_mac" | tr -d ': ' | tr 'A-Z' 'a-z')"
+		_ip="$(acfg "$_sid" custom_ip)"
+		_mac="$(acfg "$_sid" custom_mac | tr -d ': ' | tr 'A-Z' 'a-z')"
 		;;
 	*)
 		if [ -z "$_iface" ]; then
@@ -314,7 +330,7 @@ run_all() {
 
 	_total=0
 	for _sid in $_ids; do
-		[ "$(cfg "account.$_sid.enabled")" = "0" ] && continue
+		[ "$(acfg "$_sid" enabled)" = "0" ] && continue
 		_total=$((_total + 1))
 	done
 
@@ -336,7 +352,7 @@ run_all() {
 		log "===== 第二轮登录开始（仅重试失败账号）====="
 		for _sid in $_ids; do
 			case "$_okids" in *" $_sid "*) continue ;; esac
-			[ "$(cfg "account.$_sid.enabled")" = "0" ] && continue
+			[ "$(acfg "$_sid" enabled)" = "0" ] && continue
 			login_account "$_sid" && { _okids="$_okids$_sid "; _okcnt=$((_okcnt + 1)); }
 		done
 	fi
@@ -655,7 +671,7 @@ o.datatype = "uinteger"
 o.default = "30"
 
 o = s:option(Flag, "ssl_skip", translate("跳过 SSL 证书验证"),
-	translate("遇到 SSL 证书报错时，勾选「跳过 SSL 证书验证」，对应 curl 的 -k 参数，用于忽略证书校验错误（如听海苑等区域需要）。"))
+	translate("遇到 SSL 证书方面的报错时，勾选「跳过 SSL 证书验证」，对应 curl 的 -k 参数，用于忽略证书校验错误（如听海苑等区域需要）。"))
 o.rmempty = false
 o.default = "0"
 
