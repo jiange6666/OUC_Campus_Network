@@ -63,6 +63,9 @@ QQ 群：**958422022**，欢迎加入交流
 - 2026.11.30 更新了【中国海洋大学校园网登录工具V4.0】，更新了界面，大幅提升使用体验，新增了校区切换
   <img width="2024" height="1211" alt="1e9eff11d34ab552dc6d33a78a14d2ed" src="https://github.com/user-attachments/assets/9db62c08-ecc3-4a88-9fb6-916058377977" />
 - 2026.12.1 **重磅更新**！整合了Openwrt路由器中的登录方式，制作了登录插件 **【OUC-NetLogin】**，如下图，安装及使用方法在本文下面，老版无界面脚本登录仍然保留，老版教程请移步【原始版无界面脚本\使用说明.md】中观看
+  <img width="1295" height="1140" alt="aa9736168ae178b0d307527cd489d7ab" src="https://github.com/user-attachments/assets/d0702f09-47bb-4a8c-8076-d0d2dad0667c" /><img width="1281" height="1185" alt="62c6f16af9b4db445ecba1f1c48d73ca" src="https://github.com/user-attachments/assets/c3fa2fe2-884c-4d53-817e-99002dbf5fc8" />
+
+
 
 
 
