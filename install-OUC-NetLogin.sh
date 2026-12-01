@@ -676,7 +676,7 @@ o.rmempty = false
 o.default = "0"
 
 s = m:section(TypedSection, "account", translate("账号列表"),
-	translate("每个账号绑定一个接口；同一接口可绑定多个账号。绑定模式为「自定义 IP / MAC」时需额外填写右侧两列。"))
+	translate("每个接口绑定一个校园网端口。绑定模式为「自定义 IP / MAC」时需额外填写右侧两列。"))
 s.anonymous = true
 s.addremove = true
 s.template = "cbi/tblsection"
