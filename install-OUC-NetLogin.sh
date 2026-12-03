@@ -132,6 +132,7 @@ config global 'global'
 	option enabled '0'
 	option boot_delay '30'
 	option ssl_skip '0'
+	option bind_target 'auto'
 	option portal 'https://xha.ouc.edu.cn:802'
 	option jsversion '4.1'
 	option terminal_type '1'
@@ -238,6 +239,31 @@ get_mac() {
 	ip link show dev "$1" 2>/dev/null | awk '/link\/ether/ { print $2; exit }' | tr -d ':' | tr 'A-Z' 'a-z'
 }
 
+# 发起一次登录请求；$1 为 curl --interface 的目标（网口名或源 IP）
+# 结果写入全局变量：_rc 退出码、_resp 响应体、_err stderr、_meta 对端/源 IP 与 HTTP 码
+login_request() {
+	_req_ip="$1"
+	_req_f="$RUN_DIR/resp.$$"
+	_req_e="$RUN_DIR/err.$$"
+	_meta="$(curl $_ssl --interface "$_req_ip" --connect-timeout 8 --max-time 25 -s -S -G \
+		"$_portal/eportal/portal/login" \
+		--data-urlencode "callback=dr1003" \
+		--data-urlencode "login_method=$(cfgv global.login_method 1)" \
+		--data-urlencode "user_account=$_user" \
+		--data-urlencode "user_password=$_pass" \
+		--data-urlencode "wlan_user_ip=$_ip" \
+		--data-urlencode "wlan_user_mac=$_mac" \
+		--data-urlencode "jsVersion=$(cfgv global.jsversion 4.1)" \
+		--data-urlencode "terminal_type=$(cfgv global.terminal_type 1)" \
+		--data-urlencode "lang=$(cfgv global.lang zh-cn)" \
+		--data-urlencode "v=$_rnd" \
+		-o "$_req_f" -w '%{remote_ip} %{local_ip} %{http_code}' 2>"$_req_e")"
+	_rc=$?
+	_resp="$(cat "$_req_f" 2>/dev/null)"
+	_err="$(cat "$_req_e" 2>/dev/null)"
+	rm -f "$_req_f" "$_req_e"
+}
+
 # 登录单个账号，成功返回 0，失败返回 1，账号被禁用返回 3
 login_account() {
 	_sid="$1"
@@ -293,32 +319,42 @@ login_account() {
 
 	_rnd="$(awk -v s="$(date +%s)$$" 'BEGIN { srand(s); printf "%d", int(rand() * 9000) + 1000 }')"
 
+	# 决定 curl 的 --interface 参数：网口名（强制从该网口出包）或源 IP
+	# custom 模式没有真实网口，只能用自定义 IP
+	_bind="$_ip"
+	_bind_desc="源 IP $_ip"
+	case "$_mode" in
+	custom) ;;
+	*)
+		case "$(cfgv global.bind_target auto)" in
+		ip)     ;;
+		device) _bind="$_dev"; _bind_desc="网口 $_dev" ;;
+		*)
+			if [ -n "$_dev" ]; then
+				_bind="$_dev"
+				_bind_desc="网口 $_dev"
+			fi
+			;;
+		esac
+		;;
+	esac
+
 	log "[登录] 接口 ${_dev:-自定义} ($_ip) MAC ${_mac:--} 账号 $_user"
 
-	_respf="$RUN_DIR/resp.$$"
-	_errf="$RUN_DIR/err.$$"
-	_meta="$(curl $_ssl --interface "$_ip" --connect-timeout 8 --max-time 25 -s -S -G \
-		"$_portal/eportal/portal/login" \
-		--data-urlencode "callback=dr1003" \
-		--data-urlencode "login_method=$(cfgv global.login_method 1)" \
-		--data-urlencode "user_account=$_user" \
-		--data-urlencode "user_password=$_pass" \
-		--data-urlencode "wlan_user_ip=$_ip" \
-		--data-urlencode "wlan_user_mac=$_mac" \
-		--data-urlencode "jsVersion=$(cfgv global.jsversion 4.1)" \
-		--data-urlencode "terminal_type=$(cfgv global.terminal_type 1)" \
-		--data-urlencode "lang=$(cfgv global.lang zh-cn)" \
-		--data-urlencode "v=$_rnd" \
-		-o "$_respf" -w '%{remote_ip} %{local_ip} %{http_code}' 2>"$_errf")"
-	_rc=$?
-	_resp="$(cat "$_respf" 2>/dev/null)"
-	_err="$(cat "$_errf" 2>/dev/null)"
-	rm -f "$_respf" "$_errf"
+	login_request "$_bind"
 
-	# 诊断信息：实际连接的对端 IP、本地源 IP、HTTP 状态码
+	# curl 45 = 网口绑定失败（固件 curl 不支持 SO_BINDTODEVICE 等），自动退回源 IP 重试
+	if [ "$_rc" -eq 45 ] && [ "$_bind" != "$_ip" ]; then
+		log "[提示] $_user 按网口名 $_bind 绑定失败，改用源 IP $_ip 重试"
+		_bind="$_ip"
+		_bind_desc="源 IP $_ip"
+		login_request "$_bind"
+	fi
+
+	# 诊断信息：绑定方式、实际连接的对端 IP、本地源 IP、HTTP 状态码
 	# 若对端 IP 与其它接口不同或 HTTP 非 200，可判断是网段/节点问题而非账号问题
 	set -- $_meta
-	log "[诊断] $_user 连接 ${1:--}（源 ${2:--}）HTTP ${3:--}"
+	log "[诊断] $_user 绑定${_bind_desc} 连接 ${1:--}（源 ${2:--}）HTTP ${3:--}"
 
 	if [ "$_rc" -ne 0 ]; then
 		log "[失败] $_user 登录请求出错（curl 返回 $_rc）：${_err:-$_resp}"
@@ -336,7 +372,11 @@ login_account() {
 	return 1
 }
 
+# $1 = 执行轮数（默认 2 轮）；每轮都会对所有启用账号完整登录一次
 run_all() {
+	_rounds="$1"
+	case "$_rounds" in ''|*[!0-9]*|0) _rounds=2 ;; esac
+
 	_ids="$(uci -q show ouc_autologin 2>/dev/null | sed -n 's/^ouc_autologin\.\([^.=]*\)=account$/\1/p')"
 
 	_total=0
@@ -366,16 +406,25 @@ run_all() {
 		done
 	}
 
-	login_round "第一轮"
-	sleep 5
-	login_round "第二轮"
+	# 注意：本函数里不能复用 daemon_main 的变量名（如 _n），
+	# shell 没有局部变量，会上层调用方的循环计数器被改写
+	_rn=0
+	while [ "$_rn" -lt "$_rounds" ]; do
+		_rn=$((_rn + 1))
+		[ "$_rn" -gt 1 ] && sleep 5
+		login_round "第$_rn轮"
+	done
 
 	log "===== 登录流程结束：成功 $_okcnt/$_total ====="
 	printf '%s 成功 %s/%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$_okcnt" "$_total" >"$STATE_FILE" 2>/dev/null
 	[ "$_okcnt" -gt 0 ]
 }
 
+# $1 = 执行轮数，默认 2 轮
 login_all() {
+	_login_rounds="$1"
+	case "$_login_rounds" in ''|*[!0-9]*|0) _login_rounds=2 ;; esac
+
 	# 总开关：未启用插件时不做任何登录，也不写日志
 	[ "$(cfgv global.enabled 0)" = "1" ] || return 1
 
@@ -391,7 +440,7 @@ login_all() {
 	fi
 	echo $$ >"$LOCK_DIR/pid"
 
-	run_all
+	run_all "$_login_rounds"
 	_rc=$?
 	rm -rf "$LOCK_DIR"
 	return $_rc
@@ -429,7 +478,7 @@ daemon_main() {
 			_n=$((_n + 1))
 			log "开机自动登录（第 $_n/$_retries 次尝试）"
 			# 固定执行满设定次数，不再因某个账号成功而提前停止
-			login_all
+			login_all 2
 			[ "$_n" -lt "$_retries" ] && sleep "$_intv"
 		done
 	else
@@ -480,7 +529,8 @@ daemon_main() {
 			if [ "$_periodic_timer" -ge $((_pi * 60)) ]; then
 				_periodic_timer=0
 				log "到达定时登录时间（间隔 $_pi 分钟）"
-				login_all
+				# 定时登录执行 1 次（1 次 = 两轮）
+				login_all 2
 			fi
 		fi
 	done
@@ -488,7 +538,7 @@ daemon_main() {
 
 case "$1" in
 	daemon) daemon_main ;;
-	*)      login_all ;;
+	*)      login_all 2 ;;
 esac
 RUNTIME_EOF
 
@@ -689,6 +739,13 @@ o = s:option(Flag, "ssl_skip", translate("跳过 SSL 证书验证"),
 o.rmempty = false
 o.default = "0"
 
+o = s:option(ListValue, "bind_target", translate("登录出接口方式"),
+	translate("自动：优先按网口名绑定（强制从该网口出包，可避免 mwan3 把包送错口），网口绑定失败时自动改用源 IP。"))
+o.default = "auto"
+o:value("auto", translate("自动（推荐）"))
+o:value("device", translate("仅按网口名绑定"))
+o:value("ip", translate("仅按源 IP 绑定"))
+
 s = m:section(TypedSection, "account", translate("账号列表"),
 	translate("每个接口绑定一个校园网端口。绑定模式为「自定义 IP / MAC」时需额外填写右侧两列。"))
 s.anonymous = true
@@ -767,8 +824,8 @@ local run_url = luci.dispatcher.build_url("admin", "network", "ouc_autologin", "
 			<b><%:4. 校园网使用时请关闭「网络 - DHCP/DNS - 重绑定保护」。%></b><br />
 			<b><%:5. 校园网相关网址（点击直接打开）：%></b><br />
 			<span style="color:#888">
-				<a href="https://wljf.ouc.edu.cn" target="_blank" rel="noopener noreferrer"><%:西海岸校区上网登录页%></a>
-				（wljf.ouc.edu.cn）　·　
+				<a href="https://xha.ouc.edu.cn" target="_blank" rel="noopener noreferrer"><%:西海岸校区上网登录页%></a>
+				（xha.ouc.edu.cn）　·　
 				<a href="https://wljf.ouc.edu.cn" target="_blank" rel="noopener noreferrer"><%:校园网用户自助服务系统%></a>
 				（wljf.ouc.edu.cn）
 			</span><br />
