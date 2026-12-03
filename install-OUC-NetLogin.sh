@@ -129,7 +129,7 @@ echo "[2/6] 写入配置文件..."
 if [ ! -f /etc/config/ouc_autologin ]; then
 cat > /etc/config/ouc_autologin <<'CONF_EOF'
 config global 'global'
-	option enabled '1'
+	option enabled '0'
 	option boot_delay '30'
 	option ssl_skip '0'
 	option portal 'https://xha.ouc.edu.cn:802'
@@ -377,7 +377,7 @@ run_all() {
 
 login_all() {
 	# 总开关：未启用插件时不做任何登录，也不写日志
-	[ "$(cfgv global.enabled 1)" = "1" ] || return 1
+	[ "$(cfgv global.enabled 0)" = "1" ] || return 1
 
 	trim_log
 	if ! mkdir "$LOCK_DIR" 2>/dev/null; then
@@ -398,7 +398,7 @@ login_all() {
 }
 
 daemon_main() {
-	if [ "$(cfgv global.enabled 1)" != "1" ]; then
+	if [ "$(cfgv global.enabled 0)" != "1" ]; then
 		return 0
 	fi
 
@@ -444,7 +444,7 @@ daemon_main() {
 		sleep "$_tick"
 
 		# 运行时总开关：插件被停用后不执行任何操作
-		if [ "$(cfgv global.enabled 1)" != "1" ]; then
+		if [ "$(cfgv global.enabled 0)" != "1" ]; then
 			continue
 		fi
 
@@ -676,7 +676,7 @@ s.addremove = false
 
 o = s:option(Flag, "enabled", translate("启用插件"))
 o.rmempty = false
-o.default = "1"
+o.default = "0"
 o.description = translate("总开关：不勾选时，自动登录、手动登录等全部功能均不可用。")
 
 o = s:option(Value, "boot_delay", translate("开机启动延时"),
@@ -765,6 +765,13 @@ local run_url = luci.dispatcher.build_url("admin", "network", "ouc_autologin", "
 			<b><%:2. 主要为%><span style="color:#e53935;font-weight:bold"><%:【西海岸校区】%></span><%:设计，%><span style="color:#2e7d32;font-weight:bold"><%:【崂山校区】%></span><%:可用 PPPoE 拨号登录，无需使用本插件；%><span style="color:#1565c0;font-weight:bold"><%:【浮山/鱼山校区】%></span><%:未测试。%></b><br />
 			<b><%:3. 建议在多 WAN 环境下为每个接口都填写校园网账号及密码，以实现多 WAN 聚合带宽叠加。%></b><br />
 			<b><%:4. 校园网使用时请关闭「网络 - DHCP/DNS - 重绑定保护」。%></b><br />
+			<b><%:5. 校园网相关网址（点击直接打开）：%></b><br />
+			<span style="color:#888">
+				<a href="https://wljf.ouc.edu.cn" target="_blank" rel="noopener noreferrer"><%:西海岸校区上网登录页%></a>
+				（wljf.ouc.edu.cn）　·　
+				<a href="https://wljf.ouc.edu.cn" target="_blank" rel="noopener noreferrer"><%:校园网用户自助服务系统%></a>
+				（wljf.ouc.edu.cn）
+			</span><br />
 			<b><%:------------------------------------------------------------ %></b><br />
 			<span style="color:#888"><%:版本: v1.0%>　·　<%:项目地址%>：<a href="https://github.com/jiange6666/OUC_Campus_Network" target="_blank" rel="noopener noreferrer">https://github.com/jiange6666/OUC_Campus_Network</a></span>
 		</div>
