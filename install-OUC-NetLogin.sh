@@ -339,23 +339,25 @@ run_all() {
 		return 0
 	fi
 
-	log "===== 第一轮登录开始（启用账号 $_total 个）====="
-	_okids=" "
-	_okcnt=0
-	for _sid in $_ids; do
-		login_account "$_sid"
-		[ $? -eq 0 ] && { _okids="$_okids$_sid "; _okcnt=$((_okcnt + 1)); }
-	done
-
-	if [ "$_okcnt" -lt "$_total" ]; then
-		sleep 5
-		log "===== 第二轮登录开始（仅重试失败账号）====="
+	login_round() {
+		_okcnt=0
+		_first=1
+		log "===== $1 登录开始（启用账号 $_total 个）====="
 		for _sid in $_ids; do
-			case "$_okids" in *" $_sid "*) continue ;; esac
 			[ "$(acfg "$_sid" enabled)" = "0" ] && continue
-			login_account "$_sid" && { _okids="$_okids$_sid "; _okcnt=$((_okcnt + 1)); }
+			# 接口之间间隔 3 秒，避免多个接口同时向认证服务器发起请求
+			if [ "$_first" = "1" ]; then
+				_first=0
+			else
+				sleep 3
+			fi
+			login_account "$_sid" && _okcnt=$((_okcnt + 1))
 		done
-	fi
+	}
+
+	login_round "第一轮"
+	sleep 5
+	login_round "第二轮"
 
 	log "===== 登录流程结束：成功 $_okcnt/$_total ====="
 	printf '%s 成功 %s/%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$_okcnt" "$_total" >"$STATE_FILE" 2>/dev/null
