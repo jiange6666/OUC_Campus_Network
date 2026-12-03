@@ -295,7 +295,9 @@ login_account() {
 
 	log "[登录] 接口 ${_dev:-自定义} ($_ip) MAC ${_mac:--} 账号 $_user"
 
-	_resp="$(curl $_ssl --interface "$_ip" --connect-timeout 8 --max-time 25 -s -S -G \
+	_respf="$RUN_DIR/resp.$$"
+	_errf="$RUN_DIR/err.$$"
+	_meta="$(curl $_ssl --interface "$_ip" --connect-timeout 8 --max-time 25 -s -S -G \
 		"$_portal/eportal/portal/login" \
 		--data-urlencode "callback=dr1003" \
 		--data-urlencode "login_method=$(cfgv global.login_method 1)" \
@@ -306,11 +308,20 @@ login_account() {
 		--data-urlencode "jsVersion=$(cfgv global.jsversion 4.1)" \
 		--data-urlencode "terminal_type=$(cfgv global.terminal_type 1)" \
 		--data-urlencode "lang=$(cfgv global.lang zh-cn)" \
-		--data-urlencode "v=$_rnd" 2>&1)"
+		--data-urlencode "v=$_rnd" \
+		-o "$_respf" -w '%{remote_ip} %{local_ip} %{http_code}' 2>"$_errf")"
 	_rc=$?
+	_resp="$(cat "$_respf" 2>/dev/null)"
+	_err="$(cat "$_errf" 2>/dev/null)"
+	rm -f "$_respf" "$_errf"
+
+	# 诊断信息：实际连接的对端 IP、本地源 IP、HTTP 状态码
+	# 若对端 IP 与其它接口不同或 HTTP 非 200，可判断是网段/节点问题而非账号问题
+	set -- $_meta
+	log "[诊断] $_user 连接 ${1:--}（源 ${2:--}）HTTP ${3:--}"
 
 	if [ "$_rc" -ne 0 ]; then
-		log "[失败] $_user 登录请求出错（curl 返回 $_rc）：$_resp"
+		log "[失败] $_user 登录请求出错（curl 返回 $_rc）：${_err:-$_resp}"
 		return 1
 	fi
 
@@ -417,7 +428,8 @@ daemon_main() {
 		while [ "$_n" -lt "$_retries" ]; do
 			_n=$((_n + 1))
 			log "开机自动登录（第 $_n/$_retries 次尝试）"
-			login_all && break
+			# 固定执行满设定次数，不再因某个账号成功而提前停止
+			login_all
 			[ "$_n" -lt "$_retries" ] && sleep "$_intv"
 		done
 	else
