@@ -28,7 +28,7 @@ export LC_ALL=C
 #   OUC_RELEASE_DATE  该版本的最后修改时间
 # 两者拼接为完整版本号（如 1.1.0.202612041530），供 LuCI 显示与在线更新比对。
 OUC_VERSION="1.1.0"
-OUC_RELEASE_DATE="2026-12-04 21:50"
+OUC_RELEASE_DATE="2026-12-04 21:55"
 OUC_VERSION_FULL="${OUC_VERSION}.$(printf '%s' "$OUC_RELEASE_DATE" | tr -cd '0-9')"
 
 # ---------------- 在线更新地址 ----------------
@@ -182,15 +182,11 @@ fi
 
 # ---------------- 版本文件（供 LuCI 显示与在线更新比对） ----------------
 mkdir -p /usr/lib/ouc_autologin
-{
-	printf '%s\n' "$OUC_VERSION_FULL"
-	printf '%s\n' "$OUC_VERSION"
-	printf '%s\n' "$OUC_RELEASE_DATE"
-} > /usr/lib/ouc_autologin/version
+printf '%s\n' "$OUC_VERSION_FULL" > /usr/lib/ouc_autologin/version
 chmod 644 /usr/lib/ouc_autologin/version
 printf '%s\n' "$OUC_UPDATE_URLS" > /usr/lib/ouc_autologin/update.urls
 chmod 644 /usr/lib/ouc_autologin/update.urls
-echo "      当前版本：$OUC_VERSION"
+echo "      当前版本：$OUC_VERSION_FULL"
 
 # ---------------- 3. 运行时脚本 ----------------
 echo "[3/6] 写入登录守护进程..."
@@ -748,20 +744,20 @@ local function read_lines(path)
 	return out
 end
 
--- 返回完整版本号（含时间戳，用于比较）与展示用版本号
+-- 返回本机完整版本号（含时间戳，如 1.1.0.202612042150）
 local function local_version()
 	local l = read_lines(VERSION_FILE)
-	local full = l[1] or "0.0.0"
-	return full, l[2] or full
+	return l[1] or "0.0.0"
 end
 
+-- 远端完整版本号同样为 版本号 + 修改时间数字
 local function parse_remote_version(text)
 	local base = text:match('OUC_VERSION="([^"]+)"')
 	if not base then
 		return nil
 	end
 	local date = text:match('OUC_RELEASE_DATE="([^"]+)"') or ""
-	return base .. "." .. date:gsub("%D", ""), base
+	return base .. "." .. date:gsub("%D", "")
 end
 
 -- 逐段数字比较，返回 -1 / 0 / 1
@@ -797,9 +793,9 @@ local function fetch_remote_version()
 			local data = fs.readfile(tmp) or ""
 			fs.remove(tmp)
 			if #data > 1024 then
-				local full, base = parse_remote_version(data)
+				local full = parse_remote_version(data)
 				if full then
-					return full, base
+					return full
 				end
 			end
 		end
@@ -810,22 +806,21 @@ end
 
 function action_version()
 	luci.http.prepare_content("text/plain; charset=utf-8")
-	local _, base = local_version()
-	luci.http.write("VERSION|" .. base)
+	luci.http.write("VERSION|" .. local_version())
 end
 
 function action_checkupdate()
 	luci.http.prepare_content("text/plain; charset=utf-8")
-	local cur, curbase = local_version()
-	local remote, rbase = fetch_remote_version()
+	local cur = local_version()
+	local remote = fetch_remote_version()
 	if not remote then
 		luci.http.write("ERROR|无法连接更新服务器，请确认路由器已联网（校园网未登录时无法检查更新）")
 		return
 	end
 	if ver_cmp(remote, cur) > 0 then
-		luci.http.write("NEW|" .. rbase .. "|" .. curbase)
+		luci.http.write("NEW|" .. remote .. "|" .. cur)
 	else
-		luci.http.write("LATEST|" .. curbase)
+		luci.http.write("LATEST|" .. cur)
 	end
 end
 
@@ -999,11 +994,10 @@ local run_url = luci.dispatcher.build_url("admin", "network", "ouc_autologin", "
 local cur_ver = "0.0.0"
 local _ok, _fs = pcall(require, "nixio.fs")
 if _ok and _fs.access("/usr/lib/ouc_autologin/version") then
-	local _lines = {}
 	for _l in ((_fs.readfile("/usr/lib/ouc_autologin/version") or ""):gmatch("[^\r\n]+")) do
-		_lines[#_lines + 1] = _l
+		cur_ver = _l
+		break
 	end
-	cur_ver = _lines[2] or _lines[1] or cur_ver
 end
 %>
 <div class="cbi-section">
@@ -1291,11 +1285,10 @@ local cur_ver = "0.0.0"
 local url_list = {}
 local _ok, _fs = pcall(require, "nixio.fs")
 if _ok and _fs.access("/usr/lib/ouc_autologin/version") then
-	local _lines = {}
 	for _l in ((_fs.readfile("/usr/lib/ouc_autologin/version") or ""):gmatch("[^\r\n]+")) do
-		_lines[#_lines + 1] = _l
+		cur_ver = _l
+		break
 	end
-	cur_ver = _lines[2] or _lines[1] or cur_ver
 end
 if _ok and _fs.access("/usr/lib/ouc_autologin/update.urls") then
 	for _u in ((_fs.readfile("/usr/lib/ouc_autologin/update.urls") or ""):gmatch("[^\r\n]+")) do
@@ -1519,8 +1512,6 @@ ver_gt() {
 
 CUR="$(head -n 1 /usr/lib/ouc_autologin/version 2>/dev/null)"
 [ -n "$CUR" ] || CUR="0.0.0"
-CURBASE="$(sed -n '2p' /usr/lib/ouc_autologin/version 2>/dev/null)"
-[ -n "$CURBASE" ] || CURBASE="$CUR"
 
 say running "正在备份关键文件到 /tmp/ouc-backup/ ..."
 backup
@@ -1547,19 +1538,17 @@ if [ "$OK" != "1" ]; then
 	exit 1
 fi
 
-NEWBASE="$(sed -n 's/^OUC_VERSION="\([^"]*\)".*/\1/p' "$TMP" | head -n 1)"
+NEW="$(sed -n 's/^OUC_VERSION="\([^"]*\)".*/\1/p' "$TMP" | head -n 1)"
 NEWDATE="$(sed -n 's/^OUC_RELEASE_DATE="\([^"]*\)".*/\1/p' "$TMP" | head -n 1)"
 NEWDIGITS="$(printf '%s' "$NEWDATE" | tr -cd '0-9')"
-NEW="$NEWBASE"
-if [ -n "$NEWBASE" ] && [ -n "$NEWDIGITS" ]; then
-	NEW="$NEWBASE.$NEWDIGITS"
+if [ -n "$NEW" ] && [ -n "$NEWDIGITS" ]; then
+	NEW="$NEW.$NEWDIGITS"
 fi
-[ -n "$NEWBASE" ] || NEWBASE="unknown"
 [ -n "$NEW" ] || NEW="unknown"
 
 if ! ver_gt "$NEW" "$CUR"; then
 	rm -f "$TMP"
-	say failed "当前已是最新版本（v$CURBASE），无需更新"
+	say failed "当前已是最新版本（v$CUR），无需更新"
 	exit 0
 fi
 
@@ -1567,18 +1556,17 @@ fi
 mv -f "$TMP" "$DEST"
 chmod 755 "$DEST"
 
-say running "正在安装 v$NEWBASE ..."
+say running "正在安装 v$NEW ..."
 if sh "$DEST" >/tmp/ouc-update.log 2>&1; then
 	# 安装脚本末尾已清理 LuCI 缓存并重启 uhttpd 与服务，这里只做兜底
 	rm -rf /tmp/luci-indexcache /tmp/luci-modulecache 2>/dev/null
 	/etc/init.d/ouc-net-autologin restart >/dev/null 2>&1
 	DONE="$(head -n 1 /usr/lib/ouc_autologin/version 2>/dev/null)"
-	DONEBASE="$(sed -n '2p' /usr/lib/ouc_autologin/version 2>/dev/null)"
 	if [ -n "$DONE" ] && ver_gt "$DONE" "$CUR"; then
-		say done "更新完成，当前版本 v${DONEBASE:-$DONE}"
+		say done "更新完成，当前版本 v$DONE"
 	else
 		restore
-		say failed "安装未生效（当前仍为 v${DONEBASE:-$CURBASE}），已回滚"
+		say failed "安装未生效（当前仍为 v${DONE:-$CUR}），已回滚"
 		exit 1
 	fi
 else
