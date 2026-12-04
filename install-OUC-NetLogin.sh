@@ -28,7 +28,7 @@ export LC_ALL=C
 #   OUC_RELEASE_DATE  该版本的最后修改时间
 # 两者拼接为完整版本号（如 1.1.0.202612041530），供 LuCI 显示与在线更新比对。
 OUC_VERSION="1.1.0"
-OUC_RELEASE_DATE="2026-12-04 21:45"
+OUC_RELEASE_DATE="2026-12-04 21:50"
 OUC_VERSION_FULL="${OUC_VERSION}.$(printf '%s' "$OUC_RELEASE_DATE" | tr -cd '0-9')"
 
 # ---------------- 在线更新地址 ----------------
@@ -107,7 +107,7 @@ do_uninstall() {
 	rm -rf /usr/lib/lua/luci/view/ouc_autologin
 	rm -rf /var/run/ouc_autologin
 	rm -f /var/run/ouc-autologin.pid
-	rm -rf /tmp/luci-* /tmp/luci-indexcache /tmp/luci-modulecache
+	rm -rf /tmp/luci-indexcache /tmp/luci-modulecache
 	/etc/init.d/uhttpd restart >/dev/null 2>&1
 	echo ""
 	echo "已卸载。配置文件 /etc/config/ouc_autologin 与日志 /var/log/ouc_autologin.log 已保留，"
@@ -1493,7 +1493,7 @@ restore() {
 		mkdir -p "$(dirname "$f")" 2>/dev/null
 		cp -f "$BACKUP$f" "$f" 2>/dev/null
 	done
-	rm -rf /tmp/luci-* /tmp/luci-indexcache /tmp/luci-modulecache 2>/dev/null
+	rm -rf /tmp/luci-indexcache /tmp/luci-modulecache 2>/dev/null
 	/etc/init.d/ouc-net-autologin restart >/dev/null 2>&1
 	/etc/init.d/uhttpd restart >/dev/null 2>&1
 }
@@ -1570,7 +1570,7 @@ chmod 755 "$DEST"
 say running "正在安装 v$NEWBASE ..."
 if sh "$DEST" >/tmp/ouc-update.log 2>&1; then
 	# 安装脚本末尾已清理 LuCI 缓存并重启 uhttpd 与服务，这里只做兜底
-	rm -rf /tmp/luci-* /tmp/luci-indexcache /tmp/luci-modulecache 2>/dev/null
+	rm -rf /tmp/luci-indexcache /tmp/luci-modulecache 2>/dev/null
 	/etc/init.d/ouc-net-autologin restart >/dev/null 2>&1
 	DONE="$(head -n 1 /usr/lib/ouc_autologin/version 2>/dev/null)"
 	DONEBASE="$(sed -n '2p' /usr/lib/ouc_autologin/version 2>/dev/null)"
@@ -1610,7 +1610,7 @@ chmod 644 /usr/lib/lua/luci/view/ouc_autologin/log.htm
 chmod 644 /usr/lib/lua/luci/view/ouc_autologin/update.htm
 chmod 644 /usr/lib/lua/luci/view/ouc_autologin/intro.htm
 
-rm -rf /tmp/luci-* /tmp/luci-indexcache /tmp/luci-modulecache
+rm -rf /tmp/luci-indexcache /tmp/luci-modulecache
 
 /etc/init.d/ouc-net-autologin enable >/dev/null 2>&1
 /etc/init.d/ouc-net-autologin restart >/dev/null 2>&1
