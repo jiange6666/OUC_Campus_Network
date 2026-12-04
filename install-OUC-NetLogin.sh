@@ -902,8 +902,8 @@ local function iface_list()
 	return list
 end
 
-m = Map("ouc_autologin", translate("中国海洋大学校园网自动登录"),
-	translate("多个校园网账号可分别绑定不同接口同时在线，实现单线多拨 / 多 WAN 聚合叠加带宽。"))
+m = Map("ouc_autologin", translate("中国海洋大学校园网自动登录(OUC-NetLogin)"),
+	translate("多个校园网账号可分别绑定不同接口同时在线，进行单线多拨/多线多拨，从而实现多 WAN 聚合叠加带宽。"))
 
 s = m:section(SimpleSection)
 s.template = "ouc_autologin/intro"
