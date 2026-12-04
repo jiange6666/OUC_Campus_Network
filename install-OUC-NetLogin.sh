@@ -846,7 +846,7 @@ function action_doupdate()
 	else
 		luci.sys.call("nohup /usr/lib/ouc_autologin/selfupdate.sh >/tmp/ouc-update.log 2>&1 &")
 	end
-	luci.http.write("STARTED|已开始更新，正在下载新版本 ...")
+	luci.http.write("STARTED|已开始更新，正在下载新版本 ...，等待1-2分钟后请刷新本页面查看更新状态")
 end
 
 function action_updatestatus()
@@ -1311,10 +1311,11 @@ end
 		<p class="cbi-section-descr">
 			<%:检查更新会从下方更新地址读取最新版本号，发现新版本后可一键升级。%><br />
 			<%:升级前会把关键文件备份到 /tmp/ouc-backup/，新版本下载到 /root/install-OUC-NetLogin.sh 覆盖同名文件后重新安装；安装失败会自动回滚。%><br />
-			<%:校园网未登录时无法检查更新。%>
+			<%:路由器未联网时无法检查更新。%
+			<%:若自动更新失败，请手动下载并覆盖 /root/install-OUC-NetLogin.sh 文件并运行进行手动更新%><br />%>
 		</p>
 		<p class="cbi-section-descr" style="word-break:break-all">
-			<%:更新地址（按顺序尝试）%>：<br />
+			<%:更新源（按顺序尝试，若失败请检查网络连接，校园网对github偶尔有限制，有时检查更新会失败）%>：<br />
 			<span style="color:#888">
 			<% if #url_list > 0 then %>
 				<% for i = 1, #url_list do %><%=url_list[i]%><% if i < #url_list then %><br /><% end %><% end %>
