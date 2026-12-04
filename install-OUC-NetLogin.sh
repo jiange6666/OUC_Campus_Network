@@ -28,7 +28,7 @@ export LC_ALL=C
 #   OUC_RELEASE_DATE  该版本的最后修改时间
 # 两者拼接为完整版本号（如 1.1.0.202612041530），供 LuCI 显示与在线更新比对。
 OUC_VERSION="1.1.0"
-OUC_RELEASE_DATE="2026-12-04 21:55"
+OUC_RELEASE_DATE="2026-12-04 22:10"
 OUC_VERSION_FULL="${OUC_VERSION}.$(printf '%s' "$OUC_RELEASE_DATE" | tr -cd '0-9')"
 
 # ---------------- 在线更新地址 ----------------
