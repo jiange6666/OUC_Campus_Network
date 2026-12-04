@@ -14,6 +14,10 @@
 #    /usr/lib/lua/luci/model/cbi/ouc_autologin/basic.lua  基本设置
 #    /usr/lib/lua/luci/model/cbi/ouc_autologin/auto.lua   自动登录与掉线检测
 #    /usr/lib/lua/luci/view/ouc_autologin/log.htm         登录日志
+#    /usr/lib/lua/luci/view/ouc_autologin/update.htm      检查更新
+#    /usr/lib/ouc_autologin/version                       版本号
+#    /usr/lib/ouc_autologin/update.urls                   在线更新地址
+#    /usr/lib/ouc_autologin/selfupdate.sh                 在线升级执行脚本
 # ==================================================================
 
 export LC_ALL=C
@@ -24,8 +28,17 @@ export LC_ALL=C
 #   OUC_RELEASE_DATE  该版本的最后修改时间
 # 两者拼接为完整版本号（如 1.1.0.202612041530），供 LuCI 显示与在线更新比对。
 OUC_VERSION="1.1.0"
-OUC_RELEASE_DATE="2026-12-04 21:35"
+OUC_RELEASE_DATE="2026-12-04 21:45"
 OUC_VERSION_FULL="${OUC_VERSION}.$(printf '%s' "$OUC_RELEASE_DATE" | tr -cd '0-9')"
+
+# ---------------- 在线更新地址 ----------------
+# 每行一个地址，按顺序尝试，第一个可用的即生效。
+# 修改仓库名 / 分支时只改这里，LuCI 检查更新与后台升级脚本都会自动读取。
+# 要求：仓库公开（public）、脚本位于仓库根目录且文件名不变。
+OUC_UPDATE_URLS="https://raw.githubusercontent.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh
+https://cdn.jsdelivr.net/gh/jiange6666/OUC_Network@main/install-OUC-NetLogin.sh
+https://ghproxy.net/https://raw.githubusercontent.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh
+https://raw.gitmirror.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh"
 
 # ---------------- 编码自检（被 GB18030 保存时自动转换后重跑） ----------------
 utf8_ok() {
@@ -175,7 +188,9 @@ mkdir -p /usr/lib/ouc_autologin
 	printf '%s\n' "$OUC_RELEASE_DATE"
 } > /usr/lib/ouc_autologin/version
 chmod 644 /usr/lib/ouc_autologin/version
-echo "      当前版本：$OUC_VERSION_FULL"
+printf '%s\n' "$OUC_UPDATE_URLS" > /usr/lib/ouc_autologin/update.urls
+chmod 644 /usr/lib/ouc_autologin/update.urls
+echo "      当前版本：$OUC_VERSION"
 
 # ---------------- 3. 运行时脚本 ----------------
 echo "[3/6] 写入登录守护进程..."
@@ -626,6 +641,8 @@ function index()
 		cbi("ouc_autologin/auto"), _("自动登录与掉线检测"), 20).leaf = true
 	entry({"admin", "network", "ouc_autologin", "log"},
 		template("ouc_autologin/log"), _("登录日志"), 30).leaf = true
+	entry({"admin", "network", "ouc_autologin", "update"},
+		template("ouc_autologin/update"), _("检查更新"), 40).leaf = true
 
 	entry({"admin", "network", "ouc_autologin", "logdata"},
 		call("action_logdata")).leaf = true
@@ -713,14 +730,8 @@ end
 ------------------------------------------------------------------
 -- 在线更新
 ------------------------------------------------------------------
--- 更新源（按顺序尝试；需与 /usr/lib/ouc_autologin/selfupdate.sh 中的列表保持一致）
-local UPDATE_URLS = {
-	"https://raw.githubusercontent.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh",
-	"https://cdn.jsdelivr.net/gh/jiange6666/OUC_Network@main/install-OUC-NetLogin.sh",
-	"https://ghproxy.net/https://raw.githubusercontent.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh",
-	"https://raw.gitmirror.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh",
-}
-
+-- 更新源由安装脚本写入 /usr/lib/ouc_autologin/update.urls，按顺序尝试
+local URL_FILE = "/usr/lib/ouc_autologin/update.urls"
 local VERSION_FILE = "/usr/lib/ouc_autologin/version"
 local UPDATE_STATUS = "/var/run/ouc_autologin/update.status"
 
@@ -737,10 +748,11 @@ local function read_lines(path)
 	return out
 end
 
--- 返回完整版本号与修改时间；旧版本没有版本文件时视为 0.0.0
+-- 返回完整版本号（含时间戳，用于比较）与展示用版本号
 local function local_version()
 	local l = read_lines(VERSION_FILE)
-	return l[1] or "0.0.0", l[3] or ""
+	local full = l[1] or "0.0.0"
+	return full, l[2] or full
 end
 
 local function parse_remote_version(text)
@@ -749,7 +761,7 @@ local function parse_remote_version(text)
 		return nil
 	end
 	local date = text:match('OUC_RELEASE_DATE="([^"]+)"') or ""
-	return base .. "." .. date:gsub("%D", ""), date
+	return base .. "." .. date:gsub("%D", ""), base
 end
 
 -- 逐段数字比较，返回 -1 / 0 / 1
@@ -779,15 +791,15 @@ end
 local function fetch_remote_version()
 	local fs = require "nixio.fs"
 	local tmp = "/tmp/ouc-remote-version"
-	for _, url in ipairs(UPDATE_URLS) do
+	for _, url in ipairs(read_lines(URL_FILE)) do
 		fs.remove(tmp)
 		if http_get(url, tmp) == 0 and fs.access(tmp) then
 			local data = fs.readfile(tmp) or ""
 			fs.remove(tmp)
 			if #data > 1024 then
-				local full, date = parse_remote_version(data)
+				local full, base = parse_remote_version(data)
 				if full then
-					return full, date
+					return full, base
 				end
 			end
 		end
@@ -798,22 +810,22 @@ end
 
 function action_version()
 	luci.http.prepare_content("text/plain; charset=utf-8")
-	local cur, date = local_version()
-	luci.http.write("VERSION|" .. cur .. "|" .. date)
+	local _, base = local_version()
+	luci.http.write("VERSION|" .. base)
 end
 
 function action_checkupdate()
 	luci.http.prepare_content("text/plain; charset=utf-8")
-	local cur, curdate = local_version()
-	local remote, rdate = fetch_remote_version()
+	local cur, curbase = local_version()
+	local remote, rbase = fetch_remote_version()
 	if not remote then
 		luci.http.write("ERROR|无法连接更新服务器，请确认路由器已联网（校园网未登录时无法检查更新）")
 		return
 	end
 	if ver_cmp(remote, cur) > 0 then
-		luci.http.write("NEW|" .. remote .. "|" .. rdate .. "|" .. cur .. "|" .. curdate)
+		luci.http.write("NEW|" .. rbase .. "|" .. curbase)
 	else
-		luci.http.write("LATEST|" .. cur .. "|" .. curdate)
+		luci.http.write("LATEST|" .. curbase)
 	end
 end
 
@@ -984,15 +996,14 @@ cat > /usr/lib/lua/luci/view/ouc_autologin/intro.htm <<'INTRO_EOF'
 local enabled = (require("luci.model.uci").cursor():get("ouc_autologin", "global", "enabled") or "0") == "1"
 local run_url = luci.dispatcher.build_url("admin", "network", "ouc_autologin", "run")
 
-local cur_ver, cur_date = "0.0.0", ""
+local cur_ver = "0.0.0"
 local _ok, _fs = pcall(require, "nixio.fs")
 if _ok and _fs.access("/usr/lib/ouc_autologin/version") then
 	local _lines = {}
 	for _l in ((_fs.readfile("/usr/lib/ouc_autologin/version") or ""):gmatch("[^\r\n]+")) do
 		_lines[#_lines + 1] = _l
 	end
-	cur_ver = _lines[1] or cur_ver
-	cur_date = _lines[3] or ""
+	cur_ver = _lines[2] or _lines[1] or cur_ver
 end
 %>
 <div class="cbi-section">
@@ -1011,7 +1022,7 @@ end
 				（wljf.ouc.edu.cn）
 			</span><br />
 			<b><%:------------------------------------------------------------ %></b><br />
-			<span style="color:#888"><%:版本%>：v<%=cur_ver%><% if cur_date ~= "" then %>（<%=cur_date%>）<% end %>　·　<%:项目地址%>：<a href="https://github.com/jiange6666/OUC_Network" target="_blank" rel="noopener noreferrer">https://github.com/jiange6666/OUC_Network</a></span>
+			<span style="color:#888"><%:版本%>：v<%=cur_ver%>　·　<%:项目地址%>：<a href="https://github.com/jiange6666/OUC_Network" target="_blank" rel="noopener noreferrer">https://github.com/jiange6666/OUC_Network</a></span>
 		</div>
 	</div>
 </div>
@@ -1030,121 +1041,6 @@ end
 		<p class="cbi-section-descr"><%:立即登录会按下方账号列表执行一轮登录，结果可在「登录日志」标签页查看。%></p>
 	</div>
 </div>
-
-<div class="cbi-section">
-	<h3><%:版本与更新%></h3>
-	<div class="cbi-section-node">
-		<p><%:当前版本%>：<b id="cur-ver">v<%=cur_ver%><% if cur_date ~= "" then %>（<%=cur_date%>）<% end %></b></p>
-		<p>
-			<button type="button" class="cbi-button cbi-button-action" id="btn-check"><%:检查更新%></button>
-			<button type="button" class="cbi-button cbi-button-apply" id="btn-update" disabled="disabled"><%:立即更新%></button>
-			<span id="upd-msg" style="margin-left:10px;color:#666"></span>
-		</p>
-		<p class="cbi-section-descr"><%:检查更新会从 GitHub 读取最新版本号；更新前会把关键文件备份到 /tmp/ouc-backup/，新版本下载到 /root/install-OUC-NetLogin.sh 覆盖同名文件后重新安装。校园网未登录时无法检查更新。%></p>
-	</div>
-</div>
-
-<script type="text/javascript">
-(function () {
-	var urls = {
-		check: '<%=luci.dispatcher.build_url("admin", "network", "ouc_autologin", "checkupdate")%>',
-		update: '<%=luci.dispatcher.build_url("admin", "network", "ouc_autologin", "doupdate")%>',
-		status: '<%=luci.dispatcher.build_url("admin", "network", "ouc_autologin", "updatestatus")%>'
-	};
-	var btnCheck = document.getElementById('btn-check');
-	var btnUpdate = document.getElementById('btn-update');
-	var msg = document.getElementById('upd-msg');
-	if (!btnCheck || !btnUpdate || !msg) return;
-
-	var pollTimer = null;
-
-	function show(text, color) {
-		msg.textContent = text;
-		msg.style.color = color || '#666';
-	}
-
-	function get(url, ok, fail) {
-		var xhr = new XMLHttpRequest();
-		xhr.open('GET', url + '?t=' + new Date().getTime(), true);
-		xhr.onreadystatechange = function () {
-			if (xhr.readyState !== 4) return;
-			if (xhr.status === 200) { ok(xhr.responseText); }
-			else if (fail) { fail(); }
-		};
-		xhr.send(null);
-	}
-
-	btnCheck.onclick = function () {
-		btnCheck.disabled = true;
-		btnUpdate.disabled = true;
-		show('<%:正在检查更新...%>');
-		get(urls.check, function (text) {
-			btnCheck.disabled = false;
-			var p = text.split('|');
-			if (p[0] === 'NEW') {
-				show('<%:发现新版本%> v' + p[1] + (p[2] ? '（' + p[2] + '）' : '') +
-					'，<%:当前%> v' + p[3], '#e67e22');
-				btnUpdate.disabled = false;
-			} else if (p[0] === 'LATEST') {
-				show('<%:已是最新版本%> v' + p[1] + (p[2] ? '（' + p[2] + '）' : ''), '#2a7');
-			} else {
-				show(p[1] || '<%:检查更新失败%>', '#c00');
-			}
-		}, function () {
-			btnCheck.disabled = false;
-			show('<%:检查更新失败，请刷新页面重试。%>', '#c00');
-		});
-	};
-
-	btnUpdate.onclick = function () {
-		if (!confirm('<%:确定立即下载并安装新版本？更新期间 LuCI 页面会短暂断开，请勿断电。%>')) return;
-		btnCheck.disabled = true;
-		btnUpdate.disabled = true;
-		show('<%:正在下载新版本...%>');
-		get(urls.update, function (text) {
-			var p = text.split('|');
-			if (p[0] !== 'STARTED') {
-				show(p[1] || text, '#c00');
-				btnCheck.disabled = false;
-				return;
-			}
-			show(p[1], '#666');
-			startPoll();
-		}, function () {
-			/* uhttpd 可能正在重启，继续轮询状态 */
-			startPoll();
-		});
-	};
-
-	function startPoll() {
-		if (pollTimer) return;
-		var begin = new Date().getTime();
-		pollTimer = setInterval(function () {
-			if (new Date().getTime() - begin > 300000) {
-				clearInterval(pollTimer); pollTimer = null;
-				show('<%:更新时间过长，请刷新页面查看当前版本。%>', '#c00');
-				btnCheck.disabled = false;
-				return;
-			}
-			get(urls.status, function (text) {
-				var p = text.split('|');
-				if (p[0] === 'running') {
-					show(p[1] || '<%:正在更新...%>');
-				} else if (p[0] === 'done') {
-					clearInterval(pollTimer); pollTimer = null;
-					show(p[1], '#2a7');
-					btnCheck.disabled = false;
-					btnUpdate.disabled = true;
-				} else if (p[0] === 'failed') {
-					clearInterval(pollTimer); pollTimer = null;
-					show(p[1], '#c00');
-					btnCheck.disabled = false;
-				}
-			}, function () { /* 请求失败说明 uhttpd 正在重启，忽略继续轮询 */ });
-		}, 2000);
-	}
-})();
-</script>
 
 <script type="text/javascript">
 (function () {
@@ -1385,6 +1281,162 @@ local log_enabled = (require("luci.model.uci").cursor():get("ouc_autologin", "gl
 <%+footer%>
 VIEW_EOF
 
+cat > /usr/lib/lua/luci/view/ouc_autologin/update.htm <<'UPDATEVIEW_EOF'
+<%+header%>
+
+<h2 name="content"><%:检查更新%></h2>
+
+<%
+local cur_ver = "0.0.0"
+local url_list = {}
+local _ok, _fs = pcall(require, "nixio.fs")
+if _ok and _fs.access("/usr/lib/ouc_autologin/version") then
+	local _lines = {}
+	for _l in ((_fs.readfile("/usr/lib/ouc_autologin/version") or ""):gmatch("[^\r\n]+")) do
+		_lines[#_lines + 1] = _l
+	end
+	cur_ver = _lines[2] or _lines[1] or cur_ver
+end
+if _ok and _fs.access("/usr/lib/ouc_autologin/update.urls") then
+	for _u in ((_fs.readfile("/usr/lib/ouc_autologin/update.urls") or ""):gmatch("[^\r\n]+")) do
+		if _u ~= "" then
+			url_list[#url_list + 1] = _u
+		end
+	end
+end
+%>
+
+<div class="cbi-section">
+	<h3><%:版本信息%></h3>
+	<div class="cbi-section-node">
+		<p><%:当前版本%>：<b id="cur-ver">v<%=cur_ver%></b></p>
+		<p>
+			<button type="button" class="cbi-button cbi-button-action" id="btn-check"><%:检查更新%></button>
+			<button type="button" class="cbi-button cbi-button-apply" id="btn-update" disabled="disabled"><%:立即更新%></button>
+			<span id="upd-msg" style="margin-left:10px;color:#666"></span>
+		</p>
+		<p class="cbi-section-descr">
+			<%:检查更新会从下方更新地址读取最新版本号，发现新版本后可一键升级。%><br />
+			<%:升级前会把关键文件备份到 /tmp/ouc-backup/，新版本下载到 /root/install-OUC-NetLogin.sh 覆盖同名文件后重新安装；安装失败会自动回滚。%><br />
+			<%:校园网未登录时无法检查更新。%>
+		</p>
+		<p class="cbi-section-descr" style="word-break:break-all">
+			<%:更新地址（按顺序尝试）%>：<br />
+			<span style="color:#888">
+			<% if #url_list > 0 then %>
+				<% for i = 1, #url_list do %><%=url_list[i]%><% if i < #url_list then %><br /><% end %><% end %>
+			<% else %>
+				<%:未找到 /usr/lib/ouc_autologin/update.urls，请重新运行安装脚本。%>
+			<% end %>
+			</span>
+		</p>
+	</div>
+</div>
+
+<script type="text/javascript">
+(function () {
+	var urls = {
+		check: '<%=luci.dispatcher.build_url("admin", "network", "ouc_autologin", "checkupdate")%>',
+		update: '<%=luci.dispatcher.build_url("admin", "network", "ouc_autologin", "doupdate")%>',
+		status: '<%=luci.dispatcher.build_url("admin", "network", "ouc_autologin", "updatestatus")%>'
+	};
+	var btnCheck = document.getElementById('btn-check');
+	var btnUpdate = document.getElementById('btn-update');
+	var msg = document.getElementById('upd-msg');
+	if (!btnCheck || !btnUpdate || !msg) return;
+
+	var pollTimer = null;
+
+	function show(text, color) {
+		msg.textContent = text;
+		msg.style.color = color || '#666';
+	}
+
+	function get(url, ok, fail) {
+		var xhr = new XMLHttpRequest();
+		xhr.open('GET', url + '?t=' + new Date().getTime(), true);
+		xhr.onreadystatechange = function () {
+			if (xhr.readyState !== 4) return;
+			if (xhr.status === 200) { ok(xhr.responseText); }
+			else if (fail) { fail(); }
+		};
+		xhr.send(null);
+	}
+
+	btnCheck.onclick = function () {
+		btnCheck.disabled = true;
+		btnUpdate.disabled = true;
+		show('<%:正在检查更新...%>');
+		get(urls.check, function (text) {
+			btnCheck.disabled = false;
+			var p = text.split('|');
+			if (p[0] === 'NEW') {
+				show('<%:发现新版本%> v' + p[1] + '，<%:当前%> v' + p[2], '#e67e22');
+				btnUpdate.disabled = false;
+			} else if (p[0] === 'LATEST') {
+				show('<%:已是最新版本%> v' + p[1], '#2a7');
+			} else {
+				show(p[1] || '<%:检查更新失败%>', '#c00');
+			}
+		}, function () {
+			btnCheck.disabled = false;
+			show('<%:检查更新失败，请刷新页面重试。%>', '#c00');
+		});
+	};
+
+	btnUpdate.onclick = function () {
+		if (!confirm('<%:确定立即下载并安装新版本？更新期间 LuCI 页面会短暂断开，请勿断电。%>')) return;
+		btnCheck.disabled = true;
+		btnUpdate.disabled = true;
+		show('<%:正在下载新版本...%>');
+		get(urls.update, function (text) {
+			var p = text.split('|');
+			if (p[0] !== 'STARTED') {
+				show(p[1] || text, '#c00');
+				btnCheck.disabled = false;
+				return;
+			}
+			show(p[1], '#666');
+			startPoll();
+		}, function () {
+			/* uhttpd 可能正在重启，继续轮询状态 */
+			startPoll();
+		});
+	};
+
+	function startPoll() {
+		if (pollTimer) return;
+		var begin = new Date().getTime();
+		pollTimer = setInterval(function () {
+			if (new Date().getTime() - begin > 300000) {
+				clearInterval(pollTimer); pollTimer = null;
+				show('<%:更新时间过长，请刷新页面查看当前版本。%>', '#c00');
+				btnCheck.disabled = false;
+				return;
+			}
+			get(urls.status, function (text) {
+				var p = text.split('|');
+				if (p[0] === 'running') {
+					show(p[1] || '<%:正在更新...%>');
+				} else if (p[0] === 'done') {
+					clearInterval(pollTimer); pollTimer = null;
+					show(p[1], '#2a7');
+					btnCheck.disabled = false;
+					btnUpdate.disabled = true;
+				} else if (p[0] === 'failed') {
+					clearInterval(pollTimer); pollTimer = null;
+					show(p[1], '#c00');
+					btnCheck.disabled = false;
+				}
+			}, function () { /* 请求失败说明 uhttpd 正在重启，忽略继续轮询 */ });
+		}, 2000);
+	}
+})();
+</script>
+
+<%+footer%>
+UPDATEVIEW_EOF
+
 # ---------------- 5.1 在线更新执行脚本 ----------------
 cat > /usr/lib/ouc_autologin/selfupdate.sh <<'UPDATE_EOF'
 #!/bin/sh
@@ -1416,11 +1468,13 @@ FILES="/usr/sbin/ouc-autologin
 /etc/init.d/ouc-net-autologin
 /usr/lib/ouc_autologin/selfupdate.sh
 /usr/lib/ouc_autologin/version
+/usr/lib/ouc_autologin/update.urls
 /etc/config/ouc_autologin
 /usr/lib/lua/luci/controller/ouc_autologin.lua
 /usr/lib/lua/luci/model/cbi/ouc_autologin/basic.lua
 /usr/lib/lua/luci/model/cbi/ouc_autologin/auto.lua
 /usr/lib/lua/luci/view/ouc_autologin/intro.htm
+/usr/lib/lua/luci/view/ouc_autologin/update.htm
 /usr/lib/lua/luci/view/ouc_autologin/log.htm"
 
 backup() {
@@ -1465,18 +1519,18 @@ ver_gt() {
 
 CUR="$(head -n 1 /usr/lib/ouc_autologin/version 2>/dev/null)"
 [ -n "$CUR" ] || CUR="0.0.0"
+CURBASE="$(sed -n '2p' /usr/lib/ouc_autologin/version 2>/dev/null)"
+[ -n "$CURBASE" ] || CURBASE="$CUR"
 
 say running "正在备份关键文件到 /tmp/ouc-backup/ ..."
 backup
 
 say running "正在下载新版本 ..."
 OK=0
-for u in \
-	"https://raw.githubusercontent.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh" \
-	"https://cdn.jsdelivr.net/gh/jiange6666/OUC_Network@main/install-OUC-NetLogin.sh" \
-	"https://ghproxy.net/https://raw.githubusercontent.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh" \
-	"https://raw.gitmirror.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh"
-do
+while IFS= read -r u; do
+	case "$u" in
+		""|"#"*) continue ;;
+	esac
 	rm -f "$TMP"
 	if fetch "$u" "$TMP" && [ -s "$TMP" ] \
 		&& sh -n "$TMP" 2>/dev/null \
@@ -1485,7 +1539,7 @@ do
 		OK=1
 		break
 	fi
-done
+done < /usr/lib/ouc_autologin/update.urls
 
 if [ "$OK" != "1" ]; then
 	rm -f "$TMP"
@@ -1493,17 +1547,19 @@ if [ "$OK" != "1" ]; then
 	exit 1
 fi
 
-NEW="$(sed -n 's/^OUC_VERSION="\([^"]*\)".*/\1/p' "$TMP" | head -n 1)"
+NEWBASE="$(sed -n 's/^OUC_VERSION="\([^"]*\)".*/\1/p' "$TMP" | head -n 1)"
 NEWDATE="$(sed -n 's/^OUC_RELEASE_DATE="\([^"]*\)".*/\1/p' "$TMP" | head -n 1)"
 NEWDIGITS="$(printf '%s' "$NEWDATE" | tr -cd '0-9')"
-if [ -n "$NEW" ] && [ -n "$NEWDIGITS" ]; then
-	NEW="$NEW.$NEWDIGITS"
+NEW="$NEWBASE"
+if [ -n "$NEWBASE" ] && [ -n "$NEWDIGITS" ]; then
+	NEW="$NEWBASE.$NEWDIGITS"
 fi
+[ -n "$NEWBASE" ] || NEWBASE="unknown"
 [ -n "$NEW" ] || NEW="unknown"
 
 if ! ver_gt "$NEW" "$CUR"; then
 	rm -f "$TMP"
-	say failed "当前已是最新版本（v$CUR），无需更新"
+	say failed "当前已是最新版本（v$CURBASE），无需更新"
 	exit 0
 fi
 
@@ -1511,17 +1567,18 @@ fi
 mv -f "$TMP" "$DEST"
 chmod 755 "$DEST"
 
-say running "正在安装 v$NEW ..."
+say running "正在安装 v$NEWBASE ..."
 if sh "$DEST" >/tmp/ouc-update.log 2>&1; then
 	# 安装脚本末尾已清理 LuCI 缓存并重启 uhttpd 与服务，这里只做兜底
 	rm -rf /tmp/luci-* /tmp/luci-indexcache /tmp/luci-modulecache 2>/dev/null
 	/etc/init.d/ouc-net-autologin restart >/dev/null 2>&1
 	DONE="$(head -n 1 /usr/lib/ouc_autologin/version 2>/dev/null)"
+	DONEBASE="$(sed -n '2p' /usr/lib/ouc_autologin/version 2>/dev/null)"
 	if [ -n "$DONE" ] && ver_gt "$DONE" "$CUR"; then
-		say done "更新完成，当前版本 v$DONE"
+		say done "更新完成，当前版本 v${DONEBASE:-$DONE}"
 	else
 		restore
-		say failed "安装未生效（当前仍为 v${DONE:-$CUR}），已回滚"
+		say failed "安装未生效（当前仍为 v${DONEBASE:-$CURBASE}），已回滚"
 		exit 1
 	fi
 else
@@ -1540,6 +1597,7 @@ strip_cr /usr/sbin/ouc-autologin /etc/init.d/ouc-net-autologin \
 	/usr/lib/lua/luci/model/cbi/ouc_autologin/basic.lua \
 	/usr/lib/lua/luci/model/cbi/ouc_autologin/auto.lua \
 	/usr/lib/lua/luci/view/ouc_autologin/log.htm \
+	/usr/lib/lua/luci/view/ouc_autologin/update.htm \
 	/usr/lib/lua/luci/view/ouc_autologin/intro.htm
 
 chmod 755 /usr/sbin/ouc-autologin
@@ -1549,6 +1607,7 @@ chmod 644 /usr/lib/lua/luci/controller/ouc_autologin.lua
 chmod 644 /usr/lib/lua/luci/model/cbi/ouc_autologin/basic.lua
 chmod 644 /usr/lib/lua/luci/model/cbi/ouc_autologin/auto.lua
 chmod 644 /usr/lib/lua/luci/view/ouc_autologin/log.htm
+chmod 644 /usr/lib/lua/luci/view/ouc_autologin/update.htm
 chmod 644 /usr/lib/lua/luci/view/ouc_autologin/intro.htm
 
 rm -rf /tmp/luci-* /tmp/luci-indexcache /tmp/luci-modulecache
