@@ -26,17 +26,23 @@ export LC_ALL=C
 # 发布新版本时只需修改下面两行：
 #   OUC_VERSION       语义版本号
 #   OUC_RELEASE_DATE  该版本的最后修改时间
-# 两者拼接为完整版本号（如 1.1.0.202612041530），供 LuCI 显示与在线更新比对。
-OUC_VERSION="1.1.0"
-OUC_RELEASE_DATE="2026-12-04 22:10"
+# 两者拼接为完整版本号（如 1.1.202612041530），供 LuCI 显示与在线更新比对。
+OUC_VERSION="1.1"
+OUC_RELEASE_DATE="2026-12-04 22:15"
 OUC_VERSION_FULL="${OUC_VERSION}.$(printf '%s' "$OUC_RELEASE_DATE" | tr -cd '0-9')"
 
 # ---------------- 在线更新地址 ----------------
 # 每行一个地址，按顺序尝试，第一个可用的即生效。
 # 修改仓库名 / 分支时只改这里，LuCI 检查更新与后台升级脚本都会自动读取。
 # 要求：仓库公开（public）、脚本位于仓库根目录且文件名不变。
+# 说明：第 1 行是 GitHub 官方源；其余为 CDN / 第三方加速，可用性会变化，失败会自动跳过。
+# 形如 https://前缀/https://raw.githubusercontent.com/... 的代理，需保留中间的完整原始地址。
 OUC_UPDATE_URLS="https://raw.githubusercontent.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh
 https://cdn.jsdelivr.net/gh/jiange6666/OUC_Network@main/install-OUC-NetLogin.sh
+https://raw.githack.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh
+https://cdn.statically.io/gh/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh
+https://ghfast.top/https://raw.githubusercontent.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh
+https://gh-proxy.com/https://raw.githubusercontent.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh
 https://ghproxy.net/https://raw.githubusercontent.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh
 https://raw.gitmirror.com/jiange6666/OUC_Network/main/install-OUC-NetLogin.sh"
 
@@ -777,9 +783,9 @@ end
 local function http_get(url, out)
 	local cmd
 	if luci.sys.call("command -v curl >/dev/null 2>&1") == 0 then
-		cmd = string.format("curl -fsSL --connect-timeout 8 -m 25 -o '%s' '%s'", out, url)
+		cmd = string.format("curl -fsSL --connect-timeout 5 -m 10 -o '%s' '%s'", out, url)
 	else
-		cmd = string.format("wget -q -O '%s' '%s'", out, url)
+		cmd = string.format("wget -q -O '%s' -T 10 '%s'", out, url)
 	end
 	return luci.sys.call(cmd .. " >/dev/null 2>&1")
 end
@@ -787,7 +793,12 @@ end
 local function fetch_remote_version()
 	local fs = require "nixio.fs"
 	local tmp = "/tmp/ouc-remote-version"
+	-- 多源依次尝试，总耗时上限 30 秒，避免网页请求被 uhttpd 超时切断
+	local deadline = os.time() + 30
 	for _, url in ipairs(read_lines(URL_FILE)) do
+		if os.time() > deadline then
+			break
+		end
 		fs.remove(tmp)
 		if http_get(url, tmp) == 0 and fs.access(tmp) then
 			local data = fs.readfile(tmp) or ""
@@ -1311,11 +1322,11 @@ end
 		<p class="cbi-section-descr">
 			<%:检查更新会从下方更新地址读取最新版本号，发现新版本后可一键升级。%><br />
 			<%:升级前会把关键文件备份到 /tmp/ouc-backup/，新版本下载到 /root/install-OUC-NetLogin.sh 覆盖同名文件后重新安装；安装失败会自动回滚。%><br />
-			<%:路由器未联网时无法检查更新。%
-			<%:若自动更新失败，请手动下载并覆盖 /root/install-OUC-NetLogin.sh 文件并运行进行手动更新%><br />%>
+			<%:路由器未联网时无法检查更新。%><br />
+			<%:若自动更新失败，请手动下载并覆盖 /root/install-OUC-NetLogin.sh 文件并运行进行手动更新。%>
 		</p>
 		<p class="cbi-section-descr" style="word-break:break-all">
-			<%:更新源（按顺序尝试，若失败请检查网络连接，校园网对github偶尔有限制，有时检查更新会失败）%>：<br />
+			<%:更新源（按顺序尝试，前一个失败才试下一个，全部失败时会提示检查网络；校园网对 GitHub 偶尔有限制）%>：<br />
 			<span style="color:#888">
 			<% if #url_list > 0 then %>
 				<% for i = 1, #url_list do %><%=url_list[i]%><% if i < #url_list then %><br /><% end %><% end %>
@@ -1495,9 +1506,9 @@ restore() {
 # 仅用 HTTP 状态码 + 文件大小，避免把错误页当成脚本
 fetch() {
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --connect-timeout 10 -m 180 -o "$2" "$1" 2>/dev/null
+		curl -fsSL --connect-timeout 6 -m 90 -o "$2" "$1" 2>/dev/null
 	else
-		wget -q -O "$2" "$1" 2>/dev/null
+		wget -q -O "$2" -T 90 "$1" 2>/dev/null
 	fi
 }
 
@@ -1519,10 +1530,13 @@ backup
 
 say running "正在下载新版本 ..."
 OK=0
+DL_START="$(date +%s)"
 while IFS= read -r u; do
 	case "$u" in
 		""|"#"*) continue ;;
 	esac
+	# 多源依次尝试，总耗时上限 4 分钟
+	[ $(( $(date +%s) - DL_START )) -lt 240 ] || break
 	rm -f "$TMP"
 	if fetch "$u" "$TMP" && [ -s "$TMP" ] \
 		&& sh -n "$TMP" 2>/dev/null \
