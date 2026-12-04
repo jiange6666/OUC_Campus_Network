@@ -28,7 +28,7 @@ export LC_ALL=C
 #   OUC_RELEASE_DATE  该版本的最后修改时间
 # 两者拼接为完整版本号（如 1.1.202612041530），供 LuCI 显示与在线更新比对。
 OUC_VERSION="1.1"
-OUC_RELEASE_DATE="2026-12-04 22:20"
+OUC_RELEASE_DATE="2026-12-04 22:25"
 OUC_VERSION_FULL="${OUC_VERSION}.$(printf '%s' "$OUC_RELEASE_DATE" | tr -cd '0-9')"
 
 # ---------------- 在线更新地址 ----------------
@@ -902,7 +902,7 @@ local function iface_list()
 	return list
 end
 
-m = Map("ouc_autologin", translate("中国海洋大学校园网自动登录(OUC-NetLogin)"),
+m = Map("ouc_autologin", translate("中国海洋大学校园网自动登录（OUC-NetLogin）"),
 	translate("多个校园网账号可分别绑定不同接口同时在线，进行单线多拨/多线多拨，从而实现多 WAN 聚合叠加带宽。"))
 
 s = m:section(SimpleSection)
@@ -1326,7 +1326,7 @@ end
 			<%:若自动更新失败，请手动下载并覆盖 /root/install-OUC-NetLogin.sh 文件并运行进行手动更新。%>
 		</p>
 		<p class="cbi-section-descr" style="word-break:break-all">
-			<%:更新源（按顺序尝试，前一个失败才试下一个，全部失败时会提示检查网络；校园网对 GitHub 偶尔有限制）%>：<br />
+			<%:更新源（按顺序尝试，全部失败时会提示检查网络；校园网对 GitHub 偶尔有限制）%>：<br />
 			<span style="color:#888">
 			<% if #url_list > 0 then %>
 				<% for i = 1, #url_list do %><%=url_list[i]%><% if i < #url_list then %><br /><% end %><% end %>
