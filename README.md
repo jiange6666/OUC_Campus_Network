@@ -62,10 +62,11 @@ QQ 群：**958422022**，欢迎加入交流
 - 2026.11.28 据说西海岸听海苑有人用了这方法，**买了20个端口，聚合能跑到600-800Mbps**
 - 2026.11.30 更新了【中国海洋大学校园网登录工具V4.0】，更新了界面，大幅提升使用体验，新增了校区切换
   <img width="2024" height="1211" alt="1e9eff11d34ab552dc6d33a78a14d2ed" src="https://github.com/user-attachments/assets/9db62c08-ecc3-4a88-9fb6-916058377977" />
-- 2026.12.1 **重磅更新**！整合了Openwrt路由器中的登录方式，制作了登录插件 **【OUC-NetLogin】**，如下图，安装及使用方法在本文下面，老版无界面脚本登录仍然保留，老版教程请移步【原始版无界面脚本\使用说明.md】中观看
-  <img width="1295" height="1140" alt="aa9736168ae178b0d307527cd489d7ab" src="https://github.com/user-attachments/assets/d0702f09-47bb-4a8c-8076-d0d2dad0667c" /><img width="1281" height="1185" alt="62c6f16af9b4db445ecba1f1c48d73ca" src="https://github.com/user-attachments/assets/c3fa2fe2-884c-4d53-817e-99002dbf5fc8" />
-- 2026.12.4 更新了插件至v1.1，更改了一些登录逻辑，优化了说明及界面，并添加了检查更新功能
-
+- 2026.12.1 **重磅更新**！整合了Openwrt路由器中的登录方式，制作了登录插件 **【OUC-NetLogin】**，安装及使用方法在本文下面，老版无界面脚本登录仍然保留，老版教程请移步【原始版无界面脚本\使用说明.md】中观看
+- 2026.12.4 更新了插件至v1.1，更改了一些登录逻辑，优化了说明及界面，并添加了检查更新功能，界面如下图
+  <img width="990" height="1080" alt="a489a0d8e7d0debc9a4bbb56944c1153" src="https://github.com/user-attachments/assets/60016fa0-f03c-40a6-9964-721d02c3e983" />
+  <img width="636" height="825" alt="9877f7202bc6f49c761dbf7c32ef4ef1" src="https://github.com/user-attachments/assets/299f5660-5608-4174-9b86-98a2d78a1bbb" />
+  <img width="636" height="297" alt="91661c633852e7718818cdb66a9d9bae" src="https://github.com/user-attachments/assets/ee22ffee-26f8-4a48-b586-7f4378c0fe6e" />
 
 
 
