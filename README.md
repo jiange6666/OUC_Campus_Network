@@ -65,6 +65,10 @@ QQ 群：**958422022**，欢迎加入交流
 - 2026.12.1 **重磅更新**！整合了Openwrt路由器中的登录方式，制作了登录插件 **【OUC-NetLogin】**，安装及使用方法在本文下面，老版无界面脚本登录仍然保留，老版教程请移步【原始版无界面脚本\使用说明.md】中观看
 - 2026.12.4 更新了插件至v1.1，更改了一些登录逻辑，优化了说明及界面，并添加了检查更新功能，
 - 2027.1.2 更新插件至v2.0，界面焕新：LuCI 页面改用自定义 HTML/CSS/JS 重写，圆角卡片布局，支持浅色/深色主题切换；主题色改为品牌蓝。页签及所有说明文字保持原样，登录、定时登录、定时重启、在线更新等功能未改动，大幅提升使用体验，界面如下图：
+  <img width="1754" height="1133" alt="2eb6b87791a3d16da42793a2be527a7b" src="https://github.com/user-attachments/assets/5716d10b-b30d-4225-bdc9-7c8f280cc34a" />
+  <img width="1779" height="1155" alt="d358f713ecc90e92a306c2f5556573b5" src="https://github.com/user-attachments/assets/bc18b8f0-1d55-447c-9441-e182b72d8e80" />
+
+
 
 
 ## <font color="red">**windows直连带宽聚合教程**请移步【windows直连带宽聚合教程.md】观看</font>
